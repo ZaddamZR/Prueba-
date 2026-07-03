@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>DEAD SECTOR Mobile — Rail Shooter</title>
+<style>
+  :root{
+    --blood:#c1272d; --bone:#e8e0cf; --toxic:#9ab53c; --steel:#4a5350;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+  html,body{width:100%;height:100%;overflow:hidden;background:#0a0c0a;font-family:'Courier New',monospace;color:var(--bone);position:fixed;touch-action:none;overscroll-behavior:none}
+  #wrap{position:relative;width:100vw;height:100vh;height:100dvh}
+  #game{display:block;width:100%;height:100%;background:#0a0c0a;touch-action:none}
+
+  /* ---------- HUD compacto ---------- */
+  #hud{position:absolute;inset:0;pointer-events:none;padding:calc(8px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 8px calc(14px + env(safe-area-inset-left))}
+  .hud-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+  #healthbox{width:min(220px,30vw)}
+  .hud-label{font-size:9px;letter-spacing:2px;color:#8b9188;margin-bottom:2px}
+  #healthbar{height:10px;background:#111511;border:1px solid var(--steel);overflow:hidden}
+  #healthfill{height:100%;width:100%;background:linear-gradient(90deg,#7a1418,var(--blood));transition:width .18s}
+  #healthfill.low{animation:pulse .6s infinite alternate}
+  @keyframes pulse{from{filter:brightness(1)}to{filter:brightness(1.8)}}
+  #wavebox{text-align:center}
+  #wavenum{font-size:20px;font-weight:bold;color:var(--toxic);text-shadow:0 0 10px rgba(154,181,60,.5);line-height:1}
+  #zleft{font-size:9px;color:#8b9188}
+  #scorebox{text-align:right}
+  #score{font-size:18px;font-weight:bold;letter-spacing:1px}
+
+  /* ---------- controles táctiles ---------- */
+  .tbtn{position:absolute;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    border-radius:50%;font-family:inherit;color:var(--bone);letter-spacing:1px;
+    background:rgba(30,36,30,.35);border:2px solid rgba(232,224,207,.35);
+    backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);
+    transition:transform .06s, background .1s}
+  .tbtn:active,.tbtn.pressed{background:rgba(193,39,45,.4);transform:scale(.93)}
+  #firebtn{width:min(110px,17vh + 40px);height:min(110px,17vh + 40px);
+    right:calc(18px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));
+    font-size:15px;font-weight:bold;border-color:rgba(193,39,45,.55)}
+  #firebtn .ico{font-size:26px;line-height:1}
+  #reloadbtn2{width:min(78px,12vh + 30px);height:min(78px,12vh + 30px);
+    left:calc(18px + env(safe-area-inset-left));bottom:calc(18px + env(safe-area-inset-bottom));
+    font-size:11px;border-color:rgba(154,181,60,.5)}
+  #reloadbtn2 .ico{font-size:20px;line-height:1}
+  #centerbtn{width:56px;height:56px;left:calc(18px + env(safe-area-inset-left));
+    bottom:calc(112px + 12vh + env(safe-area-inset-bottom));font-size:9px}
+  #centerbtn .ico{font-size:18px;line-height:1}
+
+  /* munición junto al botón de disparo */
+  #ammobox{position:absolute;right:calc(26px + env(safe-area-inset-right));
+    bottom:calc(28px + 17vh + 50px + env(safe-area-inset-bottom));
+    text-align:right;pointer-events:none}
+  #ammoct{font-size:26px;font-weight:bold;line-height:1;text-shadow:0 1px 4px #000}
+  #ammoct.empty{color:var(--blood);animation:pulse .4s infinite alternate}
+  #bullets{display:flex;gap:2px;justify-content:flex-end;margin-top:3px}
+  .bullet{width:5px;height:14px;background:var(--bone);border-radius:1px 1px 0 0;opacity:.9}
+  .bullet.spent{background:#2c312c;opacity:.6}
+
+  #reloadmsg{position:absolute;left:50%;bottom:26%;transform:translateX(-50%);font-size:15px;letter-spacing:3px;color:var(--toxic);display:none;text-shadow:0 0 10px rgba(154,181,60,.6);pointer-events:none;white-space:nowrap}
+  #hint{position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);font-size:10px;letter-spacing:1px;color:rgba(139,145,136,.9);pointer-events:none;text-align:center;white-space:nowrap}
+
+  #dmgflash{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(160,20,25,.75) 100%);opacity:0}
+
+  #wavebanner{position:absolute;top:34%;left:0;right:0;text-align:center;pointer-events:none;opacity:0;transition:opacity .4s}
+  #wavebanner h2{font-size:38px;letter-spacing:8px;color:var(--blood);text-shadow:0 0 20px rgba(193,39,45,.6);text-transform:uppercase}
+  #wavebanner p{font-size:11px;letter-spacing:3px;color:#8b9188;margin-top:4px}
+
+  /* ---------- pantallas ---------- */
+  .screen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(6,8,6,.92);z-index:20;text-align:center;padding:16px}
+  .screen h1{font-size:clamp(30px,7vw,58px);letter-spacing:8px;color:var(--blood);text-shadow:0 0 24px rgba(193,39,45,.5);margin-bottom:6px}
+  .screen .sub{color:#8b9188;letter-spacing:1px;font-size:12px;margin-bottom:18px;line-height:1.8;max-width:520px}
+  .screen .sub b{color:var(--bone)}
+  .screen .stats{font-size:16px;letter-spacing:1px;margin-bottom:20px;line-height:1.9}
+  .screen .stats b{color:var(--toxic)}
+  .bigbtn{background:transparent;border:2px solid var(--blood);color:var(--bone);font-family:inherit;font-size:15px;letter-spacing:3px;padding:14px 34px;cursor:pointer}
+  .bigbtn:active{background:var(--blood)}
+  #gameover{display:none}
+  #sensormsg{font-size:11px;color:var(--toxic);margin-top:14px;min-height:16px;letter-spacing:1px}
+
+  /* ---------- aviso de rotación ---------- */
+  #rotate{position:absolute;inset:0;z-index:40;display:none;flex-direction:column;align-items:center;justify-content:center;background:#0a0c0a;text-align:center;gap:14px}
+  #rotate .phone{width:44px;height:78px;border:3px solid var(--bone);border-radius:8px;animation:rot 1.6s ease-in-out infinite}
+  @keyframes rot{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+  #rotate p{letter-spacing:3px;font-size:13px;color:#8b9188}
+  body.portrait #rotate{display:flex}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game"></canvas>
+  <div id="dmgflash"></div>
+
+  <div id="hud">
+    <div class="hud-top">
+      <div id="healthbox">
+        <div class="hud-label">VIDA</div>
+        <div id="healthbar"><div id="healthfill"></div></div>
+      </div>
+      <div id="wavebox">
+        <div id="wavenum">1</div>
+        <div id="zleft"></div>
+      </div>
+      <div id="scorebox">
+        <div class="hud-label">PUNTAJE</div>
+        <div id="score">0</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="hint"></div>
+
+  <div id="ammobox">
+    <div id="ammoct">8</div>
+    <div id="bullets"></div>
+  </div>
+
+  <button class="tbtn" id="firebtn"><span class="ico">◉</span>FUEGO</button>
+  <button class="tbtn" id="reloadbtn2"><span class="ico">⟳</span>RECARGA</button>
+  <button class="tbtn" id="centerbtn"><span class="ico">◎</span>CENTRAR</button>
+
+  <div id="reloadmsg">RECARGANDO…</div>
+  <div id="wavebanner"><h2 id="wbtitle">Oleada 1</h2><p id="wbsub">Aquí vienen</p></div>
+
+  <div class="screen" id="startscreen">
+    <h1>DEAD SECTOR</h1>
+    <p class="sub">
+      <b>Inclina el teléfono</b> para mover la mira · botón rojo para <b>disparar</b><br>
+      Recarga con el botón verde o <b>agitando el celular</b><br>
+      Si el giroscopio no responde, <b>arrastra el dedo</b> por la pantalla para apuntar<br>
+      Botón CENTRAR = recalibrar la mira a tu posición actual
+    </p>
+    <button class="bigbtn" id="startbtn">EMPEZAR</button>
+    <div id="sensormsg"></div>
+  </div>
+
+  <div class="screen" id="gameover">
+    <h1>GAME OVER</h1>
+    <div class="stats">
+      Puntaje final: <b id="fscore">0</b><br>
+      Oleada alcanzada: <b id="fwave">1</b><br>
+      Zombies eliminados: <b id="fkills">0</b>
+    </div>
+    <button class="bigbtn" id="restartbtn">REINTENTAR</button>
+  </div>
+
+  <div id="rotate">
+    <div class="phone"></div>
+    <p>GIRA TU TELÉFONO</p>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ================= setup ================= */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = W * DPR; canvas.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  checkOrientation();
+}
+function checkOrientation(){
+  document.body.classList.toggle('portrait', window.innerHeight > window.innerWidth);
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 250));
+resize();
+
+const $ = id => document.getElementById(id);
+const ui = {
+  healthfill: $('healthfill'), score: $('score'), wavenum: $('wavenum'), zleft: $('zleft'),
+  ammoct: $('ammoct'), bullets: $('bullets'), reloadmsg: $('reloadmsg'),
+  dmgflash: $('dmgflash'), banner: $('wavebanner'), wbtitle: $('wbtitle'), wbsub: $('wbsub'),
+  start: $('startscreen'), over: $('gameover'), hint: $('hint'), sensormsg: $('sensormsg'),
+  fscore: $('fscore'), fwave: $('fwave'), fkills: $('fkills'),
+  firebtn: $('firebtn'), reloadbtn: $('reloadbtn2'), centerbtn: $('centerbtn')
+};
+
+/* ================= audio (WebAudio, sin assets) ================= */
+let AC = null;
+function audio(){ if(!AC){ try{ AC = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} }
+  if(AC && AC.state === 'suspended') AC.resume(); return AC; }
+function sfxShot(){
+  const ac = audio(); if(!ac) return;
+  const t = ac.currentTime;
+  const buf = ac.createBuffer(1, ac.sampleRate*0.12, ac.sampleRate);
+  const d = buf.getChannelData(0);
+  for(let i=0;i<d.length;i++){ d[i] = (Math.random()*2-1) * Math.pow(1-i/d.length, 2.5); }
+  const src = ac.createBufferSource(); src.buffer = buf;
+  const g = ac.createGain(); g.gain.setValueAtTime(0.45, t); g.gain.exponentialRampToValueAtTime(0.001, t+0.12);
+  const f = ac.createBiquadFilter(); f.type='lowpass'; f.frequency.value = 2400;
+  src.connect(f); f.connect(g); g.connect(ac.destination); src.start(t);
+}
+function sfxClick(){
+  const ac = audio(); if(!ac) return;
+  const t = ac.currentTime;
+  const o = ac.createOscillator(); o.type='square'; o.frequency.value = 900;
+  const g = ac.createGain(); g.gain.setValueAtTime(0.08, t); g.gain.exponentialRampToValueAtTime(0.001, t+0.05);
+  o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t+0.05);
+}
+function sfxReload(){
+  const ac = audio(); if(!ac) return;
+  [0, 0.35, 0.8].forEach((dt,i)=>{
+    const t = ac.currentTime + dt;
+    const o = ac.createOscillator(); o.type='square'; o.frequency.value = i===2 ? 500 : 300;
+    const g = ac.createGain(); g.gain.setValueAtTime(0.1, t); g.gain.exponentialRampToValueAtTime(0.001, t+0.07);
+    o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t+0.08);
+  });
+}
+function sfxHit(head){
+  const ac = audio(); if(!ac) return;
+  const t = ac.currentTime;
+  const o = ac.createOscillator(); o.type='sine';
+  o.frequency.setValueAtTime(head?300:140, t); o.frequency.exponentialRampToValueAtTime(60, t+0.12);
+  const g = ac.createGain(); g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t+0.14);
+  o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t+0.15);
+}
+function sfxGrowl(){
+  const ac = audio(); if(!ac) return;
+  const t = ac.currentTime;
+  const o = ac.createOscillator(); o.type='sawtooth';
+  o.frequency.setValueAtTime(90, t); o.frequency.linearRampToValueAtTime(55, t+0.4);
+  const g = ac.createGain(); g.gain.setValueAtTime(0.001, t);
+  g.gain.linearRampToValueAtTime(0.12, t+0.08); g.gain.exponentialRampToValueAtTime(0.001, t+0.45);
+  const f = ac.createBiquadFilter(); f.type='lowpass'; f.frequency.value=400;
+  o.connect(f); f.connect(g); g.connect(ac.destination); o.start(t); o.stop(t+0.5);
+}
+function vibrate(ms){ if(navigator.vibrate){ try{ navigator.vibrate(ms); }catch(e){} } }
+
+/* ================= estado ================= */
+const MAG = 8;
+const G = {
+  running:false, over:false,
+  hp:100, score:0, kills:0,
+  wave:0, waveActive:false, toSpawn:0, alive:0, spawnTimer:0, spawnInterval:1.4,
+  ammo:MAG, reloading:false, reloadT:0, RELOAD_TIME:1.15,
+  aim:{x:W/2, y:H/2},          // posición real de la mira
+  aimTarget:{x:W/2, y:H/2},    // hacia dónde va (gyro o dedo)
+  recoil:0, shake:0, shakeT:0, flash:0, muzzle:0,
+  zombies:[], particles:[], popups:[],
+  lastGrowl:0,
+  firing:false, fireCd:0, FIRE_INTERVAL:0.19
+};
+
+/* ================= giroscopio ================= */
+const gyro = {
+  active:false, gotData:false,
+  baseX:null, baseY:null,       // calibración
+  rawX:0, rawY:0,
+  SENS_X: 22,                    // grados para barrer media pantalla
+  SENS_Y: 14
+};
+function screenAngle(){
+  if(screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
+  if(typeof window.orientation === 'number') return (window.orientation + 360) % 360;
+  return 0;
+}
+function onOrient(e){
+  if(e.beta === null || e.gamma === null) return;
+  gyro.gotData = true;
+  const a = screenAngle();
+  let tx, ty;
+  // remapeo de ejes del dispositivo → ejes de pantalla según orientación
+  if(a === 90){ tx = e.beta;  ty = -e.gamma; }
+  else if(a === 270 || a === -90){ tx = -e.beta; ty = e.gamma; }
+  else { tx = e.gamma; ty = e.beta; } // vertical (fallback)
+  // corrige el salto de gamma en ±90 manteniendo continuidad respecto al último valor
+  if(gyro.baseY !== null){
+    while(ty - gyro.rawY > 90) ty -= 180;
+    while(ty - gyro.rawY < -90) ty += 180;
+  }
+  gyro.rawX = tx; gyro.rawY = ty;
+  if(gyro.baseX === null){ gyro.baseX = tx; gyro.baseY = ty; }
+  const dx = tx - gyro.baseX;
+  const dy = ty - gyro.baseY;
+  G.aimTarget.x = clamp(W/2 + (dx / gyro.SENS_X) * (W/2), 0, W);
+  G.aimTarget.y = clamp(H/2 + (dy / gyro.SENS_Y) * (H/2), 0, H);
+  gyro.active = true;
+}
+function recenter(){
+  gyro.baseX = gyro.rawX; gyro.baseY = gyro.rawY;
+  G.aimTarget.x = W/2; G.aimTarget.y = H/2;
+  vibrate(30);
+}
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+
+/* ================= agitar para recargar ================= */
+let lastAccel = null, lastShake = 0;
+function onMotion(e){
+  const acc = e.accelerationIncludingGravity;
+  if(!acc || acc.x === null) return;
+  if(lastAccel){
+    const d = Math.abs(acc.x-lastAccel.x) + Math.abs(acc.y-lastAccel.y) + Math.abs(acc.z-lastAccel.z);
+    const now = performance.now();
+    if(d > 32 && now - lastShake > 1200){   // umbral de sacudida + cooldown
+      lastShake = now;
+      startReload(true);
+    }
+  }
+  lastAccel = {x:acc.x, y:acc.y, z:acc.z};
+}
+
+/* ================= permisos de sensores (iOS 13+) ================= */
+async function enableSensors(){
+  let orientOK = true, motionOK = true;
+  try{
+    if(typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function'){
+      orientOK = (await DeviceOrientationEvent.requestPermission()) === 'granted';
+    }
+  }catch(e){ orientOK = false; }
+  try{
+    if(typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function'){
+      motionOK = (await DeviceMotionEvent.requestPermission()) === 'granted';
+    }
+  }catch(e){ motionOK = false; }
+  if(orientOK) window.addEventListener('deviceorientation', onOrient);
+  if(motionOK) window.addEventListener('devicemotion', onMotion);
+  // aviso si en 1.5s no llegó dato del giroscopio
+  setTimeout(()=>{
+    if(!gyro.gotData){
+      ui.hint.textContent = 'SIN GIROSCOPIO — ARRASTRA EL DEDO PARA APUNTAR';
+      setTimeout(()=>{ if(ui.hint.textContent.startsWith('SIN')) ui.hint.textContent=''; }, 5000);
+    } else {
+      ui.hint.textContent = 'INCLINA PARA APUNTAR · AGITA PARA RECARGAR';
+      setTimeout(()=>{ if(ui.hint.textContent.startsWith('INCLINA')) ui.hint.textContent=''; }, 4000);
+    }
+  }, 1500);
+  return orientOK;
+}
+
+/* ================= pantalla completa + lock horizontal (Android) ================= */
+async function goFullLandscape(){
+  try{
+    const el = document.documentElement;
+    if(el.requestFullscreen) await el.requestFullscreen();
+    else if(el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+  }catch(e){}
+  try{
+    if(screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
+  }catch(e){}
+}
+
+/* ================= zombies ================= */
+const SKINS = [
+  {body:'#5d7346', skin:'#8a9a6a', shirt:'#3d4a35'},
+  {body:'#6e5a4d', skin:'#9c8672', shirt:'#4a3c33'},
+  {body:'#5a5f6e', skin:'#8b91a3', shirt:'#3a3f4d'},
+  {body:'#7a5560', skin:'#a3808b', shirt:'#513a40'}
+];
+function spawnZombie(){
+  const w = G.wave;
+  const big = Math.random() < 0.14 + w*0.01;
+  const fast = !big && Math.random() < 0.12 + w*0.015;
+  const hp = (2 + Math.floor(w/2)) * (big?2.4:1) * (fast?0.6:1);
+  G.zombies.push({
+    x: (Math.random()*2-1) * 0.72, z: 0,
+    speed: (0.042 + w*0.005 + Math.random()*0.015) * (big?0.7:1) * (fast?1.7:1),
+    hp, maxHp: hp,
+    size: big ? 1.35 : (fast ? 0.82 : 0.95 + Math.random()*0.2),
+    skin: SKINS[(Math.random()*SKINS.length)|0],
+    big, fast,
+    phase: Math.random()*Math.PI*2,
+    armL: Math.random()*0.4+0.6, armR: Math.random()*0.4+0.6,
+    tilt: (Math.random()*0.16-0.08),
+    attackT: 0, hitFlash: 0, dead:false, deathT:0
+  });
+  G.alive++;
+}
+function project(z){
+  const e = z*z*(3-2*z);
+  const horizon = H*0.40;
+  const footY = horizon + (H*0.985 - horizon)*e;
+  const scale = 0.07 + 0.93*e;
+  return {footY, scale};
+}
+function zombieRect(zb){
+  const {footY, scale} = project(zb.z);
+  const s = scale * zb.size * Math.min(W,H)/430;   // escala pensada para pantalla chica horizontal
+  const bw = 150*s, bh = 330*s;
+  const sway = Math.sin(zb.phase)*14*s;
+  const cx = W/2 + zb.x*(W*0.46)*(0.35+0.65*scale) + sway;
+  const headR = 44*s;                              // cabeza un poco más grande: hitbox amigable al gyro
+  return { s, cx, footY,
+    body:{x:cx-bw/2, y:footY-bh, w:bw, h:bh*0.72},
+    head:{x:cx + Math.sin(zb.phase*0.7)*6*s, y:footY-bh - headR*0.4 + headR, r:headR}
+  };
+}
+
+/* ================= partículas / popups ================= */
+function blood(x,y,n,pow){
+  for(let i=0;i<n;i++){
+    const a = Math.random()*Math.PI*2, v = (Math.random()*0.6+0.4)*pow;
+    G.particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-pow*0.4,life:0.5+Math.random()*0.4,t:0,
+      r:2+Math.random()*4, c:Math.random()<0.7?'#8f1a1f':'#5e1114'});
+  }
+}
+function popup(x,y,text,color){ G.popups.push({x,y,text,color,t:0,life:0.9}); }
+
+/* ================= disparo ================= */
+function shoot(){
+  if(!G.running || G.over || G.reloading) return;
+  if(G.ammo <= 0){
+    sfxClick(); vibrate(15);
+    ui.reloadmsg.style.display='block'; ui.reloadmsg.textContent='SIN BALAS — RECARGA O AGITA';
+    return;
+  }
+  G.ammo--; updateAmmoUI();
+  G.recoil = 1; G.muzzle = 1; G.shake = Math.max(G.shake, 4); G.shakeT = 0.08;
+  sfxShot(); vibrate(25);
+
+  const mx = G.aim.x, my = G.aim.y;
+  const sorted = G.zombies.filter(z=>!z.dead).sort((a,b)=>b.z-a.z);
+  for(const zb of sorted){
+    const r = zombieRect(zb);
+    const dx = mx - r.head.x, dy = my - r.head.y;
+    const isHead = dx*dx + dy*dy <= r.head.r*r.head.r;
+    const isBody = mx >= r.body.x && mx <= r.body.x + r.body.w && my >= r.body.y && my <= r.body.y + r.body.h;
+    if(isHead || isBody){
+      const dmg = isHead ? 2 : 1;
+      zb.hp -= dmg; zb.hitFlash = 1;
+      blood(mx, my, isHead?14:8, isHead?4.5:3);
+      sfxHit(isHead);
+      if(isHead) popup(mx, my-30, 'HEADSHOT +50', '#f0d060');
+      if(zb.hp <= 0){
+        zb.dead = true; zb.deathT = 0; G.alive--; G.kills++;
+        const pts = 100 + (isHead?50:0) + (zb.big?80:0) + (zb.fast?40:0);
+        G.score += pts; popup(r.cx, r.body.y, '+'+pts, '#e8e0cf');
+        vibrate([20,40,20]);
+        updateScoreUI();
+      } else if(isHead){ G.score += 50; updateScoreUI(); }
+      return;
+    }
+  }
+  blood(mx,my,3,1.2);
+}
+
+/* ================= recarga ================= */
+function startReload(fromShake){
+  if(G.reloading || G.ammo === MAG || !G.running || G.over) return;
+  G.reloading = true; G.reloadT = 0;
+  ui.reloadmsg.style.display='block';
+  ui.reloadmsg.textContent = fromShake ? 'RECARGANDO… (sacudida)' : 'RECARGANDO…';
+  sfxReload(); vibrate([30,60,30]);
+}
+
+/* ================= oleadas ================= */
+function nextWave(){
+  G.wave++;
+  G.toSpawn = 4 + G.wave*2;
+  G.spawnInterval = Math.max(0.35, 1.5 - G.wave*0.09);
+  G.spawnTimer = 0.6;
+  G.waveActive = true;
+  ui.wavenum.textContent = G.wave;
+  ui.wbtitle.textContent = 'Oleada ' + G.wave;
+  ui.wbsub.textContent = G.wave === 1 ? 'Aquí vienen' :
+    ['Más rápidos', 'Más hambrientos', 'No paran de salir', 'Esto se pone feo', 'Sobrevive'][Math.min(G.wave-2,4)];
+  ui.banner.style.opacity = 1;
+  setTimeout(()=>ui.banner.style.opacity = 0, 1600);
+}
+
+/* ================= daño / game over ================= */
+function hurtPlayer(amount){
+  if(G.over) return;
+  G.hp = Math.max(0, G.hp - amount);
+  G.flash = 1; G.shake = Math.max(G.shake, 9); G.shakeT = 0.25;
+  vibrate([60,40,60]);
+  updateHealthUI();
+  if(G.hp <= 0) gameOver();
+}
+function gameOver(){
+  G.over = true; G.running = false; G.firing = false;
+  ui.fscore.textContent = G.score;
+  ui.fwave.textContent = G.wave;
+  ui.fkills.textContent = G.kills;
+  ui.over.style.display = 'flex';
+}
+
+/* ================= UI ================= */
+function updateHealthUI(){
+  ui.healthfill.style.width = G.hp + '%';
+  ui.healthfill.classList.toggle('low', G.hp <= 30);
+}
+function updateScoreUI(){ ui.score.textContent = G.score; }
+function updateAmmoUI(){
+  ui.ammoct.textContent = G.ammo;
+  ui.ammoct.classList.toggle('empty', G.ammo === 0);
+  const kids = ui.bullets.children;
+  for(let i=0;i<MAG;i++) kids[i].classList.toggle('spent', i >= G.ammo);
+}
+for(let i=0;i<MAG;i++){ const b=document.createElement('div'); b.className='bullet'; ui.bullets.appendChild(b); }
+
+/* ================= escenario ================= */
+function drawScene(t){
+  const horizon = H*0.40;
+  const sky = ctx.createLinearGradient(0,0,0,horizon);
+  sky.addColorStop(0,'#0b0e12'); sky.addColorStop(1,'#232a24');
+  ctx.fillStyle = sky; ctx.fillRect(0,0,W,horizon);
+  ctx.fillStyle = 'rgba(196,205,170,0.85)';
+  ctx.beginPath(); ctx.arc(W*0.78, horizon*0.38, Math.min(W,H)*0.055, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = 'rgba(11,14,18,0.35)';
+  ctx.beginPath(); ctx.arc(W*0.785, horizon*0.365, Math.min(W,H)*0.047, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#11150f';
+  const seed = [0.05,0.14,0.26,0.4,0.55,0.67,0.8,0.9];
+  seed.forEach((sx,i)=>{
+    const bw = W*0.11, bh = horizon*(0.35 + ((i*37)%50)/100);
+    ctx.fillRect(W*sx, horizon-bh, bw, bh);
+    ctx.fillStyle = 'rgba(255,180,80,0.10)';
+    for(let k=0;k<3;k++){
+      if(((i*13+k*7)%5)<2) ctx.fillRect(W*sx + bw*0.2 + k*bw*0.25, horizon-bh*0.7 + ((k*31)%3)*bh*0.2, bw*0.12, bh*0.08);
+    }
+    ctx.fillStyle = '#11150f';
+  });
+  const gnd = ctx.createLinearGradient(0,horizon,0,H);
+  gnd.addColorStop(0,'#20241c'); gnd.addColorStop(1,'#0d0f0c');
+  ctx.fillStyle = gnd; ctx.fillRect(0,horizon,W,H-horizon);
+  ctx.strokeStyle = 'rgba(90,100,80,0.14)'; ctx.lineWidth = 1;
+  for(let i=-6;i<=6;i++){
+    ctx.beginPath(); ctx.moveTo(W/2 + i*W*0.05, horizon); ctx.lineTo(W/2 + i*W*0.35, H); ctx.stroke();
+  }
+  for(let i=1;i<=6;i++){
+    const e = (i/6)*(i/6); const y = horizon + (H-horizon)*e;
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+  }
+  const fog = ctx.createLinearGradient(0,horizon-40,0,horizon+70);
+  fog.addColorStop(0,'rgba(150,160,140,0)');
+  fog.addColorStop(0.5,'rgba(150,160,140,0.10)');
+  fog.addColorStop(1,'rgba(150,160,140,0)');
+  ctx.fillStyle = fog; ctx.fillRect(0,horizon-40,W,110);
+}
+
+/* ================= zombie ================= */
+function drawZombie(zb, t){
+  const r = zombieRect(zb);
+  const s = r.s, cx = r.cx, footY = r.footY;
+  const sk = zb.skin;
+  const deathFall = zb.dead ? Math.min(1, zb.deathT/0.45) : 0;
+
+  ctx.save();
+  ctx.translate(cx, footY);
+  ctx.rotate(zb.tilt + Math.sin(zb.phase)*0.04 + deathFall*(zb.x>=0?1:-1)*1.5);
+  if(zb.dead) ctx.globalAlpha = 1 - deathFall;
+  ctx.translate(-cx, -footY);
+
+  const flash = zb.hitFlash;
+  const bw = 150*s, bh = 330*s;
+  const bodyTop = footY - bh;
+
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.beginPath(); ctx.ellipse(cx, footY, bw*0.55, 10*s+3, 0, 0, Math.PI*2); ctx.fill();
+
+  const step = Math.sin(zb.phase*2)*10*s;
+  ctx.fillStyle = shade(sk.shirt, flash);
+  ctx.fillRect(cx-bw*0.28, footY-bh*0.42, bw*0.22, bh*0.42 + step*0.3);
+  ctx.fillRect(cx+bw*0.06, footY-bh*0.42, bw*0.22, bh*0.42 - step*0.3);
+
+  ctx.fillStyle = shade(sk.body, flash);
+  ctx.fillRect(cx-bw/2, bodyTop + bh*0.24, bw, bh*0.42);
+  ctx.fillStyle = shade(sk.shirt, flash);
+  ctx.fillRect(cx-bw/2, bodyTop + bh*0.24, bw, bh*0.16);
+  ctx.fillStyle = shade('#6e1519', flash);
+  ctx.beginPath(); ctx.arc(cx+bw*0.15, bodyTop+bh*0.48, bw*0.1, 0, Math.PI*2); ctx.fill();
+
+  ctx.fillStyle = shade(sk.skin, flash);
+  const armY = bodyTop + bh*0.30;
+  const armDrop = Math.sin(zb.phase*2 + 1)*6*s;
+  ctx.save();
+  ctx.translate(cx-bw/2, armY); ctx.rotate(0.45 + Math.sin(zb.phase)*0.08);
+  ctx.fillRect(-bw*0.14*zb.armL, 0, bw*0.16, bh*0.34*zb.armL); ctx.restore();
+  ctx.save();
+  ctx.translate(cx+bw/2, armY + armDrop); ctx.rotate(-0.45 - Math.sin(zb.phase+2)*0.08);
+  ctx.fillRect(-bw*0.02, 0, bw*0.16, bh*0.34*zb.armR); ctx.restore();
+
+  ctx.fillStyle = shade(sk.skin, flash);
+  ctx.beginPath(); ctx.arc(r.head.x, r.head.y, r.head.r, 0, Math.PI*2); ctx.fill();
+  const eyeR = Math.max(1.5, r.head.r*0.14);
+  ctx.fillStyle = zb.fast ? '#f0d060' : '#c1272d';
+  ctx.beginPath(); ctx.arc(r.head.x - r.head.r*0.35, r.head.y - r.head.r*0.12, eyeR, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(r.head.x + r.head.r*0.35, r.head.y - r.head.r*0.12, eyeR, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = '#2a1214'; ctx.lineWidth = Math.max(1, 3*s);
+  ctx.beginPath(); ctx.moveTo(r.head.x - r.head.r*0.35, r.head.y + r.head.r*0.4);
+  ctx.lineTo(r.head.x + r.head.r*0.35, r.head.y + r.head.r*0.42); ctx.stroke();
+
+  if(!zb.dead && zb.hp < zb.maxHp && zb.z > 0.15){
+    const hbW = bw*0.9, hbY = bodyTop - r.head.r*1.4;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(cx-hbW/2, hbY, hbW, 4*s+2);
+    ctx.fillStyle = '#c1272d'; ctx.fillRect(cx-hbW/2, hbY, hbW*(zb.hp/zb.maxHp), 4*s+2);
+  }
+  if(zb.attackT > 0 && zb.attackT < 0.18 && !zb.dead){
+    ctx.strokeStyle = 'rgba(230,220,200,0.85)'; ctx.lineWidth = 4*s;
+    for(let k=0;k<3;k++){
+      ctx.beginPath();
+      ctx.moveTo(cx - 40*s + k*22*s, bodyTop + bh*0.15);
+      ctx.lineTo(cx + 10*s + k*22*s, bodyTop + bh*0.55);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+  if(zb.hitFlash > 0) zb.hitFlash = Math.max(0, zb.hitFlash - 0.12);
+}
+function shade(hex, flashAmt){
+  if(flashAmt <= 0) return hex;
+  const n = parseInt(hex.slice(1),16);
+  const r = Math.min(255, (n>>16) + 200*flashAmt);
+  const g = Math.min(255, ((n>>8)&255) + 200*flashAmt);
+  const b = Math.min(255, (n&255) + 200*flashAmt);
+  return `rgb(${r|0},${g|0},${b|0})`;
+}
+
+/* ================= puntero ================= */
+function drawCrosshair(){
+  const {x,y} = G.aim;
+  const rec = G.recoil;
+  const gap = 9 + rec*14;
+  const len = 13;
+  ctx.save();
+  ctx.strokeStyle = G.reloading ? 'rgba(154,181,60,0.95)' : (G.ammo===0 ? 'rgba(193,39,45,0.95)' : 'rgba(232,224,207,0.95)');
+  ctx.lineWidth = 2.5;
+  ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 3;
+  ctx.beginPath();
+  ctx.moveTo(x, y-gap-len); ctx.lineTo(x, y-gap);
+  ctx.moveTo(x, y+gap); ctx.lineTo(x, y+gap+len);
+  ctx.moveTo(x-gap-len, y); ctx.lineTo(x-gap, y);
+  ctx.moveTo(x+gap, y); ctx.lineTo(x+gap+len, y);
+  ctx.stroke();
+  // anillo exterior para visibilidad en móvil
+  ctx.beginPath(); ctx.arc(x, y, gap+len+4, 0, Math.PI*2);
+  ctx.globalAlpha = 0.25; ctx.stroke(); ctx.globalAlpha = 1;
+  ctx.beginPath(); ctx.arc(x, y, 2.4, 0, Math.PI*2);
+  ctx.fillStyle = ctx.strokeStyle; ctx.fill();
+  if(G.muzzle > 0){
+    ctx.globalAlpha = G.muzzle;
+    const mg = ctx.createRadialGradient(x,y,0,x,y,40*G.muzzle+10);
+    mg.addColorStop(0,'rgba(255,220,120,0.9)');
+    mg.addColorStop(1,'rgba(255,150,40,0)');
+    ctx.fillStyle = mg;
+    ctx.beginPath(); ctx.arc(x,y,40*G.muzzle+10,0,Math.PI*2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+/* ================= loop ================= */
+let last = performance.now();
+function loop(now){
+  requestAnimationFrame(loop);
+  let dt = (now-last)/1000; last = now;
+  if(dt > 0.05) dt = 0.05;
+  const t = now/1000;
+
+  // suavizado de la mira (amortigua el temblor del gyro)
+  const k = 1 - Math.pow(0.0001, dt);   // ~respuesta rápida pero suave
+  G.aim.x += (G.aimTarget.x - G.aim.x) * k;
+  G.aim.y += (G.aimTarget.y - G.aim.y) * k;
+
+  // fuego automático mientras el botón esté presionado
+  if(G.firing && G.running && !G.over){
+    G.fireCd -= dt;
+    if(G.fireCd <= 0){ shoot(); G.fireCd = G.FIRE_INTERVAL; }
+  }
+
+  let ox = 0, oy = 0;
+  if(G.shakeT > 0){
+    G.shakeT -= dt;
+    ox = (Math.random()*2-1)*G.shake;
+    oy = (Math.random()*2-1)*G.shake;
+    G.shake *= 0.9;
+  }
+
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.clearRect(-20,-20,W+40,H+40);
+  drawScene(t);
+
+  if(G.running && !G.over){
+    if(G.waveActive){
+      if(G.toSpawn > 0){
+        G.spawnTimer -= dt;
+        if(G.spawnTimer <= 0){
+          spawnZombie(); G.toSpawn--;
+          G.spawnTimer = G.spawnInterval * (0.6 + Math.random()*0.8);
+        }
+      } else if(G.alive <= 0){
+        G.waveActive = false;
+        setTimeout(nextWave, 1800);
+      }
+      ui.zleft.textContent = (G.toSpawn + G.alive) + ' restantes';
+    }
+    for(const zb of G.zombies){
+      if(zb.dead){ zb.deathT += dt; continue; }
+      zb.phase += dt * (zb.fast?7:4);
+      if(zb.z < 1){
+        zb.z = Math.min(1, zb.z + zb.speed*dt*(0.6 + zb.z*0.9));
+        if(zb.z >= 1){ zb.attackT = 0.6; sfxGrowl(); }
+      } else {
+        zb.attackT -= dt;
+        if(zb.attackT <= 0){
+          hurtPlayer(zb.big ? 16 : 9);
+          zb.attackT = 1.1;
+        }
+      }
+    }
+    G.zombies = G.zombies.filter(z => !z.dead || z.deathT < 0.5);
+    if(t - G.lastGrowl > 3.5 && G.zombies.some(z=>!z.dead && z.z>0.5)){
+      G.lastGrowl = t; sfxGrowl();
+    }
+    if(G.reloading){
+      G.reloadT += dt;
+      if(G.reloadT >= G.RELOAD_TIME){
+        G.reloading = false; G.ammo = MAG; updateAmmoUI();
+        ui.reloadmsg.style.display='none';
+      }
+    } else if(G.ammo > 0 && ui.reloadmsg.textContent.startsWith('SIN')){
+      ui.reloadmsg.style.display='none';
+    }
+  }
+
+  const drawList = [...G.zombies].sort((a,b)=>a.z-b.z);
+  for(const zb of drawList) drawZombie(zb, t);
+
+  for(const p of G.particles){
+    p.t += dt;
+    p.x += p.vx*60*dt; p.y += p.vy*60*dt; p.vy += 12*dt;
+    ctx.globalAlpha = Math.max(0, 1 - p.t/p.life);
+    ctx.fillStyle = p.c;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  G.particles = G.particles.filter(p => p.t < p.life);
+
+  ctx.textAlign = 'center'; ctx.font = 'bold 17px "Courier New", monospace';
+  for(const pp of G.popups){
+    pp.t += dt;
+    ctx.globalAlpha = Math.max(0, 1 - pp.t/pp.life);
+    ctx.fillStyle = pp.color;
+    ctx.fillText(pp.text, pp.x, pp.y - pp.t*55);
+  }
+  ctx.globalAlpha = 1;
+  G.popups = G.popups.filter(p => p.t < p.life);
+
+  if(G.running && !G.over) drawCrosshair();
+  ctx.restore();
+
+  G.recoil = Math.max(0, G.recoil - dt*6);
+  G.muzzle = Math.max(0, G.muzzle - dt*10);
+  if(G.flash > 0){ G.flash = Math.max(0, G.flash - dt*2.2); ui.dmgflash.style.opacity = G.flash; }
+}
+requestAnimationFrame(loop);
+
+/* ================= input táctil ================= */
+/* Arrastre sobre el canvas = apuntado manual (fallback y ajuste fino).
+   Mueve la mira en modo relativo, como touchpad, y recalibra el centro del gyro
+   para que ambos convivan sin pelearse. */
+let dragId = null, dragLast = null;
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault(); audio();
+  const tc = e.changedTouches[0];
+  dragId = tc.identifier;
+  dragLast = {x:tc.clientX, y:tc.clientY};
+}, {passive:false});
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for(const tc of e.changedTouches){
+    if(tc.identifier === dragId && dragLast){
+      const dx = tc.clientX - dragLast.x, dy = tc.clientY - dragLast.y;
+      dragLast = {x:tc.clientX, y:tc.clientY};
+      G.aimTarget.x = clamp(G.aimTarget.x + dx*1.4, 0, W);
+      G.aimTarget.y = clamp(G.aimTarget.y + dy*1.4, 0, H);
+      // desplaza la base del gyro para que la corrección manual se conserve
+      if(gyro.gotData){
+        gyro.baseX -= (dx*1.4 / (W/2)) * gyro.SENS_X;
+        gyro.baseY -= (dy*1.4 / (H/2)) * gyro.SENS_Y;
+      }
+    }
+  }
+}, {passive:false});
+canvas.addEventListener('touchend', e => {
+  for(const tc of e.changedTouches){ if(tc.identifier === dragId){ dragId = null; dragLast = null; } }
+});
+// soporte de mouse para pruebas en escritorio
+canvas.addEventListener('mousemove', e => { G.aimTarget.x = e.clientX; G.aimTarget.y = e.clientY; });
+canvas.addEventListener('mousedown', () => { audio(); shoot(); });
+
+/* botón FUEGO: dispara al presionar y auto-fuego mientras se mantenga */
+function fireDown(e){ e.preventDefault(); audio(); ui.firebtn.classList.add('pressed');
+  G.firing = true; G.fireCd = G.FIRE_INTERVAL; shoot(); }
+function fireUp(e){ e.preventDefault(); ui.firebtn.classList.remove('pressed'); G.firing = false; }
+ui.firebtn.addEventListener('touchstart', fireDown, {passive:false});
+ui.firebtn.addEventListener('touchend', fireUp, {passive:false});
+ui.firebtn.addEventListener('touchcancel', fireUp, {passive:false});
+ui.firebtn.addEventListener('mousedown', fireDown);
+ui.firebtn.addEventListener('mouseup', fireUp);
+
+ui.reloadbtn.addEventListener('touchstart', e => { e.preventDefault(); startReload(false); }, {passive:false});
+ui.reloadbtn.addEventListener('click', () => startReload(false));
+ui.centerbtn.addEventListener('touchstart', e => { e.preventDefault(); recenter(); }, {passive:false});
+ui.centerbtn.addEventListener('click', recenter);
+
+window.addEventListener('keydown', e => { if(e.key==='r'||e.key==='R') startReload(false); });
+
+/* ================= start / restart ================= */
+function reset(){
+  G.running = true; G.over = false;
+  G.hp = 100; G.score = 0; G.kills = 0;
+  G.wave = 0; G.waveActive = false;
+  G.zombies = []; G.particles = []; G.popups = [];
+  G.ammo = MAG; G.reloading = false; G.firing = false;
+  G.aim = {x:W/2, y:H/2}; G.aimTarget = {x:W/2, y:H/2};
+  if(gyro.gotData) recenter();
+  ui.reloadmsg.style.display='none';
+  updateHealthUI(); updateScoreUI(); updateAmmoUI();
+  ui.over.style.display = 'none';
+  nextWave();
+}
+$('startbtn').addEventListener('click', async () => {
+  audio();
+  ui.sensormsg.textContent = 'Activando sensores…';
+  const ok = await enableSensors();          // debe ocurrir dentro del gesto del usuario (iOS)
+  if(!ok && typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function'){
+    ui.sensormsg.textContent = 'Permiso de movimiento denegado: apunta arrastrando el dedo.';
+    await new Promise(r=>setTimeout(r,1400));
+  }
+  goFullLandscape();
+  ui.start.style.display='none';
+  reset();
+});
+$('restartbtn').addEventListener('click', () => { reset(); });
+
+// pausa suave al perder foco (no acumula dt gigante gracias al clamp)
+document.addEventListener('visibilitychange', () => { last = performance.now(); });
+
+})();
+</script>
+</body>
+</html>
